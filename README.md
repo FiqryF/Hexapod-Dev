@@ -1,33 +1,76 @@
-# Hexapod 18 DOF
+# HEXAPOD — Hardware Diagnostic System
 
-Firmware C++ untuk ESP32-S3 N16R8. Phase 1 menyediakan proyek PlatformIO dan diagnostik memori melalui USB serial. Firmware mencetak laporan setiap lima detik dan tidak menginisialisasi servo, PWM, sensor, kamera, atau audio.
+Firmware ESP32-S3 dan dashboard satu halaman untuk pengujian elektronik serta tiga joint Front Left. Firmware melayani dashboard di port 80 dan video MJPEG di port 81 pada jaringan Wi-Fi lokal.
 
-## Build di Visual Studio Code
+## Diagnostik lewat Serial Monitor
 
-1. Buka folder proyek di VS Code dan gunakan ekstensi **PlatformIO IDE**.
-2. Pilih **PlatformIO → Project Tasks → esp32s3_n16r8 → General → Build**. PlatformIO menyiapkan paket yang diperlukan saat build pertama.
-3. Terminal PlatformIO juga menerima perintah berikut.
+Profil default `esp32s3_n16r8_serial` memakai USB–UART tanpa konfigurasi Wi-Fi. Jalankan `pio run` untuk build. Setelah upload firmware disetujui, gunakan perintah berikut pada port CH343 yang terdeteksi. Profil serial memakai nada uji internal sehingga tidak memerlukan upload LittleFS.
 
 ```powershell
-pio run
-pio device list
+pio run -e esp32s3_n16r8_serial -t upload --upload-port COM8
+pio device monitor -e esp32s3_n16r8_serial --port COM8 --baud 115200
 ```
 
-Jika `pio` belum ada di PATH PowerShell biasa dan ekstensi memakai lokasi default Windows, jalankan `& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run`. Buka folder yang berisi `platformio.ini` sebagai root workspace.
+Ketik perintah dan tekan Enter. Pemeriksaan periferal tetap memerlukan pinout dan suplai yang terverifikasi pada [hardware.h](include/config/hardware.h).
 
-Jika esptool 4.9.0 melaporkan `No module named 'intelhex'` pada instalasi baru, pasang `intelhex==2.3.0` di environment Python yang menjalankan PlatformIO. Untuk lokasi default ekstensi Windows, jalankan `& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" -m pip install intelhex==2.3.0`.
+| Perintah | Hasil |
+| --- | --- |
+| `status` | Flash, PSRAM, heap, audit konflik GPIO, dan status komponen |
+| `scan` lalu `watch` | Alamat I²C, status kedua PCA9685, data MPU6050 dan jarak ToF. Ketik `watch` lagi untuk berhenti |
+| `camera` | Probe sensor, ambil satu frame JPEG, lalu tampilkan ID, resolusi, ukuran, atau kode error |
+| `mic` / `mic floor` | Mulai pengukuran level ADC atau kalibrasi noise floor. Gunakan `watch` untuk melihat perubahan level |
+| `speaker` | Nada uji singkat melalui MAX98357A. Konfirmasi suara pada speaker secara langsung |
+| `servo coxa confirm`, `servo femur confirm`, `servo tibia confirm` | Uji satu joint Front Left setelah suplai, OE, posisi mekanik, dan kalibrasi dikonfirmasi |
+| `servo leg confirm` / `stop` | Uji tiga joint Front Left bersama setelah setiap joint diuji atau hentikan keluaran |
 
-## Verifikasi serial setelah persetujuan upload
+Isi kalibrasi Front Left di `hardware.h` berdasarkan unit yang telah diperiksa. Perintah servo menjalankan satu siklus hingga +3° dari netral sesuai batas kalibrasi lalu kembali ke netral dan menonaktifkan OE. Lease hardware tetap membatasi durasi keluaran. Log mengonfirmasi eksekusi PWM, sedangkan gerakan fisik diperiksa secara visual. Lima kaki lain tetap disabled. Ukur regulator dan jalur kuasa secara manual. Pertahankan LiPo terlepas saat ESP32 masih diberi daya USB sampai proteksi dan skema daya diverifikasi. [Prosedur wiring dan OE](docs/WIRING.md)
 
-Konfirmasi model board, jalur USB, dan port COM dengan membandingkan `pio device list` sebelum dan sesudah menyambungkan board. Gunakan kabel data dan konektor USB native ESP32-S3 sesuai skematik board. Profil ini merutekan `Serial` ke USB Serial/JTAG. Jika board hanya menyediakan bridge USB–UART, konfirmasi jalurnya dan sesuaikan profil serial terlebih dahulu.
+## Persiapan dan build
 
-Setelah firmware diunggah dengan persetujuan, buka monitor menggunakan `pio device monitor --port <COM_TERKONFIRMASI> --baud 115200`. Ganti placeholder dengan port yang teridentifikasi. Laporan yang diharapkan berisi model dan revisi chip, versi Arduino-ESP32, ESP-IDF dan GCC, Flash 16.777.216 byte, PSRAM 8.388.608 byte, serta free heap internal dan PSRAM. Nilai heap dapat berubah saat runtime.
+Buka workspace di VS Code dengan ekstensi PlatformIO IDE. Untuk dashboard web, pilih environment `esp32s3_n16r8`. Isi header lokal `include/config/wifi.local.h` dengan jaringan 2,4 GHz yang dapat dijangkau laptop dan board. Git mengabaikan file ini.
 
-## Struktur dan dokumentasi
+```cpp
+#pragma once
+constexpr char wifiSsid[] = "SSID_LOKAL";
+constexpr char wifiPassword[] = "PASSWORD_WIFI";
+```
 
-- `include/config/` menampung parameter diagnostik dan menjadi lokasi konfigurasi pin setelah pemetaan disetujui.
-- `include/` dan `src/` memasangkan header dan implementasi modul driver, locomotion, sensor, audio, vision, dan communication.
-- `lib/` disiapkan untuk library internal dan `test/` untuk pengujian PlatformIO.
-- [HARDWARE.md](docs/HARDWARE.md) mencatat inventaris dan dependensi.
-- [WIRING.md](docs/WIRING.md) mencatat pemetaan dan pemeriksaan suplai yang masih diperlukan.
-- [DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) mencatat hasil verifikasi Phase 1.
+Pemetaan kandidat dan sakelar konfirmasi periferal berada di `include/config/hardware.h`. Aktifkan hanya grup yang pin dan catu logikanya sudah diverifikasi. Prosedur commissioning tercatat di [WIRING.md](docs/WIRING.md).
+
+```powershell
+pio device list
+pio run -e esp32s3_n16r8
+pio run -e esp32s3_n16r8 -t buildfs
+```
+
+Jika `pio` di luar terminal PlatformIO belum ada di PATH, jalankan `& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run`. Bila esptool gagal mengimpor `intelhex`, gunakan Python PlatformIO untuk memasangnya, misalnya `& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" -m pip install intelhex==2.3.0`.
+
+## Setelah upload disetujui
+
+Untuk tahap USB-only, pertahankan LiPo terputus dan OUT+ XL4015 dilepas sebagaimana kondisi bench yang dilaporkan. Pastikan periferal yang belum memiliki suplai terverifikasi tetap dinonaktifkan pada konfigurasi. Tutup monitor sebelum upload dan cocokkan kembali port CH343 jika berpindah.
+
+```powershell
+pio run -e esp32s3_n16r8 -t upload --upload-port COM8
+pio run -e esp32s3_n16r8 -t uploadfs --upload-port COM8
+pio device monitor --port COM8 --baud 115200
+```
+
+Gunakan IP dan control key yang dicetak UART0 saat boot. Jika log boot terlewat, tekan RESET pada board saat monitor terbuka setelah memastikan catu servo terisolasi. Buka `http://<IP-ESP32>/` dan masukkan key di kolom **Control key**. Key berubah saat reset. HTTP dan video ditujukan untuk jaringan bench tepercaya. Jalankan **Run all safe diagnostics** untuk ESP32 dan periferal yang sudah dikonfirmasi. **Start stream**, **Test speaker**, dan kontrol servo menggunakan perintah eksplisit.
+
+Status PCA menunjukkan ACK pada alamat yang diminta. Status speaker menunjukkan pengiriman digital melalui I2S. Verifikasi sinyal PWM dan suara fisik secara manual. Status regulator, LiPo, kabel, sekring, dan kapasitor memerlukan pengukuran manual.
+
+## Pengenalan “Hi” secara offline
+
+Di workspace Windows ini Vosk 0.3.45 dan model Inggris kecil sudah tersedia di `.venv`. Pada mesin baru, pasang `vosk==0.3.45` di virtual environment Python dan ekstrak `vosk-model-small-en-us-0.15`. [Model resmi Vosk](https://alphacephei.com/vosk/models)
+
+```powershell
+.venv\Scripts\python.exe tools/voice_bridge.py --model .venv/vosk-model-small-en-us-0.15 --url http://<IP-ESP32>
+```
+
+Ganti placeholder IP, masukkan key saat diminta, lalu pilih **Listen for “Hi”** pada dashboard. Ucapkan “Hi” selama jendela rekaman dua detik. ESP32 merekam dari mikrofon hexapod. Laptop mengenali kata menggunakan model lokal dan mengirim hasilnya ke ESP32. Hasil yang cocok memicu audio “Halo” dari LittleFS ke MAX98357A jika amplifier sudah dikonfirmasi dan tersedia. Kontrol **Download WAV** menyimpan sampel mikrofon untuk diagnosis.
+
+## API dan laporan
+
+`GET /api/status` mengembalikan telemetri JSON. `POST /api/action` menerima parameter form `command` dan argumennya. `GET /api/recording?id=…` memberikan WAV rekaman terbaru. Aksi dan unduhan WAV memakai header `X-Hexapod-Key`. `GET :81/stream` dan `GET :81/capture` menyediakan video dan JPEG saat kamera diaktifkan. Kamera melayani satu klien video. Dashboard melepas stream sementara saat mengambil foto.
+
+Inventaris, kondisi suplai yang dilaporkan, dan library firmware tercatat di [HARDWARE.md](docs/HARDWARE.md). Hasil software dan status hardware tercatat di [TEST_REPORT.md](docs/TEST_REPORT.md).

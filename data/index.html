@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>HEXAPOD — Hardware Diagnostic System</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">⬡</span><div><h1>HEXAPOD</h1><p>Hardware Diagnostic System</p></div></div>
+  <dl class="connection">
+    <div><dt>ESP32</dt><dd id="connection" data-state="NOT TESTED">Connecting</dd></div>
+    <div><dt>Address</dt><dd id="ip">—</dd></div>
+    <div><dt>Wi-Fi</dt><dd id="rssi">—</dd></div>
+    <div><dt>Uptime</dt><dd id="uptime">—</dd></div>
+  </dl>
+  <form id="key-form" class="key">
+    <label for="key">Control key</label>
+    <input id="key" type="password" placeholder="From UART monitor" autocomplete="off" maxlength="32" pattern="[0-9a-f]{32}" required>
+    <button type="submit">Set key</button>
+  </form>
+</header>
+
+<main>
+  <div class="overview">
+    <section class="panel camera-panel" aria-labelledby="camera-title">
+      <div class="panel-head"><h2 id="camera-title">Camera</h2><span class="state" data-status="camera">NOT TESTED</span></div>
+      <div class="viewfinder">
+        <div id="camera-empty" class="view-empty"><span class="reticle" aria-hidden="true"></span><p>Camera feed idle</p></div>
+        <img id="feed" alt="Live video from the hexapod camera" hidden>
+      </div>
+      <div class="camera-meta"><span id="fps">— FPS</span><span id="resolution">—</span><span id="camera-detail">Sensor pending</span></div>
+      <div class="controls">
+        <label for="camera-size">Resolution</label>
+        <select id="camera-size"><option value="qvga">QVGA · 320 × 240</option><option value="vga">VGA · 640 × 480</option></select>
+        <button id="start-stream" class="primary" data-command="camera-start">Start stream</button>
+        <button id="stop-stream" data-command="camera-stop">Stop stream</button>
+        <button id="capture" type="button">Capture JPEG</button>
+      </div>
+    </section>
+
+    <section class="panel systems" aria-labelledby="systems-title">
+      <div class="panel-head"><h2 id="systems-title">Hardware health</h2></div>
+      <div class="component"><div><h3>ESP32-S3</h3><p id="esp-detail">Flash, PSRAM and free heap</p></div><span class="state" data-status="esp">NOT TESTED</span></div>
+      <div class="component"><div><h3>PCA9685 A <small>0x40</small></h3><p>Front Left actuator controller</p></div><span class="state" data-status="pcaA">NOT TESTED</span></div>
+      <div class="component"><div><h3>PCA9685 B <small>0x41</small></h3><p>Second controller</p></div><span class="state" data-status="pcaB">NOT TESTED</span></div>
+      <div class="component"><div><h3>MPU6050</h3><p id="imu-detail">Accelerometer and gyroscope</p><button data-command="imu-calibrate" class="link-button">Calibrate IMU</button></div><span class="state" data-status="imu">NOT TESTED</span></div>
+      <div class="component"><div><h3>Distance sensor</h3><p id="tof-detail">Model pending</p></div><span class="state" data-status="tof">NOT TESTED</span></div>
+      <div class="component"><div><h3>Analog microphone</h3><p id="mic-detail">ADC1 input</p></div><span class="state" data-status="mic">NOT TESTED</span></div>
+      <div class="component"><div><h3>MAX98357A speaker</h3><p id="speaker-detail">I2S output · manual listening check</p></div><span class="state" data-status="speaker">NOT TESTED</span></div>
+    </section>
+  </div>
+
+  <div class="overview bench">
+    <section class="panel" aria-labelledby="servo-title">
+      <div class="panel-head"><h2 id="servo-title">Front Left leg</h2><span id="servo-state" class="state" data-state="NOT TESTED">Disabled</span></div>
+      <div class="servo-layout">
+        <div class="diagram">
+          <canvas id="hexapod" width="370" height="300" aria-label="Top view with Front Left connected. The other five legs are disconnected."></canvas>
+          <p><span class="legend active"></span> Front Left connected<br><span class="legend"></span> Five legs disconnected</p>
+        </div>
+        <div>
+          <p id="servo-message" class="quiet">OE, power and calibration must be verified before arming.</p>
+          <div id="joints"></div>
+          <details><summary>Servo calibration</summary>
+            <form id="calibration">
+              <label>Joint<select name="joint"><option value="0">Coxa</option><option value="1">Femur</option><option value="2">Tibia</option></select></label>
+              <div class="calibration-grid">
+                <label>Min °<input name="low" type="number" min="0" max="180" required></label>
+                <label>Neutral °<input name="neutral" type="number" min="0" max="180" required></label>
+                <label>Max °<input name="high" type="number" min="0" max="180" required></label>
+                <label>Min µs<input name="lowUs" type="number" min="1000" max="2000" required></label>
+                <label>Neutral µs<input name="neutralUs" type="number" min="1000" max="2000" required></label>
+                <label>Max µs<input name="highUs" type="number" min="1000" max="2000" required></label>
+                <label>Direction<select name="direction"><option value="1">Normal</option><option value="-1">Reversed</option></select></label>
+              </div>
+              <button type="submit">Apply calibration</button>
+            </form>
+          </details>
+        </div>
+      </div>
+      <label class="confirm"><input type="checkbox" id="bench-confirm"> I verified the servo supply, wiring and safe mechanical position.</label>
+      <div class="controls">
+        <button id="arm" data-command="arm">Arm Front Left</button>
+        <button id="test-leg" data-command="test" data-joint="-1">Test one leg</button>
+        <button data-command="stop" class="danger">Stop</button>
+        <button data-command="disable">Disable servo</button>
+      </div>
+      <p class="quiet">Use the physical power disconnect for an emergency stop.</p>
+    </section>
+
+    <section class="panel audio-panel" aria-labelledby="audio-title">
+      <div class="panel-head"><h2 id="audio-title">Audio &amp; voice</h2><span id="mic-rate" class="mono">— Hz</span></div>
+      <canvas id="wave" width="520" height="114" aria-label="Microphone audio waveform"></canvas>
+      <div class="level"><label for="level">Microphone level</label><meter id="level" min="0" max="2000" value="0"></meter><span id="noise">—</span></div>
+      <dl class="voice"><div><dt>Recognized speech</dt><dd id="speech">—</dd></div><div><dt>Robot response</dt><dd id="reply">—</dd></div></dl>
+      <div class="controls">
+        <button data-command="mic-calibrate">Calibrate noise floor</button>
+        <button data-command="record">Record 2 s</button>
+        <button id="download" type="button" disabled>Download WAV</button>
+        <button data-command="listen">Listen for “Hi”</button>
+      </div>
+      <div class="controls">
+        <label for="volume">Volume</label><input id="volume" type="range" min="1" max="30" value="15"><output id="volume-label" for="volume">15%</output>
+        <button data-command="tone">Test speaker</button><button data-command="halo">Play “Halo”</button>
+      </div>
+      <p class="quiet" id="voice-status">Start the offline laptop recognizer before listening.</p>
+    </section>
+  </div>
+
+  <section class="panel diagnostics" aria-labelledby="diagnostics-title">
+    <div class="panel-head"><h2 id="diagnostics-title">Diagnostics</h2><div class="controls">
+      <button data-command="scan">Scan I²C</button><button class="primary" data-command="safe">Run all safe diagnostics</button>
+    </div></div>
+    <div class="diagnostic-layout">
+      <div>
+        <div class="component"><div><h3>GPIO map</h3><p>Conflict and reserved-pin checks</p></div><span class="state" data-status="pins">NOT TESTED</span></div>
+        <div class="component"><div><h3>I²C bus</h3><p id="addresses">Scan pending</p></div><span class="state" data-status="i2c">NOT TESTED</span></div>
+        <div class="component"><div><h3>Power hardware</h3><p>Manual verification · regulators, LiPo, cables, fuse and capacitors</p></div><span class="state" data-status="power">NOT TESTED</span></div>
+        <p id="last-run" class="quiet">Safe checks pending. Playback and motion use their own controls.</p>
+      </div>
+      <div><h3 class="activity-title">Diagnostic activity</h3><ol id="events" aria-live="polite"></ol></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
